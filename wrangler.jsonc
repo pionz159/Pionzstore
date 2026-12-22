@@ -10,6 +10,9 @@
       "/api/*"
     ]
   },
+  "vars": {
+    "ADMIN_EMAIL": "bayusetiawan.klb3@gmail.com"
+  },
   "d1_databases": [
     {
       "binding": "DB",
