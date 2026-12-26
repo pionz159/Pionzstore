@@ -134,7 +134,7 @@ document.addEventListener('click',e=>{const l=e.target.closest('#pl li[data-n]')
 const NAV=[
  {g:'',items:[{id:'dashboard',t:'Dashboard',ic:'dash'}]},
  {g:'Katalog',items:[{id:'akun',t:'Akun game',ic:'game'},{id:'master',t:'Game dan kategori',ic:'tag'}]},
- {g:'Layanan',items:[{id:'kontak',t:'Joki Kontak',ic:'users'},{id:'paket',t:'Paket dan harga',ic:'gift'},{id:'pesanan',t:'Pesanan',ic:'bag'},{id:'antrean',t:'Antrean joki',ic:'log'},{id:'laporan',t:'Laporan penjualan',ic:'file'},{id:'catatan',t:'Catatan admin',ic:'msg'},{id:'pelanggan',t:'Pelanggan',ic:'users'},{id:'gratis',t:'Produk gratis',ic:'gift'},{id:'promo',t:'Kode promo',ic:'tag'}]},
+ {g:'Layanan',items:[{id:'kontak',t:'Joki Kontak',ic:'users'},{id:'paket',t:'Paket dan harga',ic:'gift'},{id:'pesanan',t:'Pesanan',ic:'bag'},{id:'undian',t:'Undian',ic:'gift'},{id:'antrean',t:'Antrean joki',ic:'log'},{id:'laporan',t:'Laporan penjualan',ic:'file'},{id:'catatan',t:'Catatan admin',ic:'msg'},{id:'pelanggan',t:'Pelanggan',ic:'users'},{id:'gratis',t:'Produk gratis',ic:'gift'},{id:'promo',t:'Kode promo',ic:'tag'}]},
  {g:'Konten situs',items:[{id:'beranda',t:'Beranda dan banner',ic:'image'},{id:'halaman',t:'Halaman dan FAQ',ic:'file'}]},
  {g:'Alat bantu',items:[{id:'templat',t:'Template WhatsApp',ic:'msg'}]},
  {g:'Situs',items:[{id:'tampilan',t:'Tampilan dan warna',ic:'palette'},{id:'pengaturan',t:'Pengaturan',ic:'cog'},{id:'pratinjau',t:'Pratinjau situs',ic:'eye'}]},
@@ -469,6 +469,7 @@ crudSetup({coll:'freebies',noun:'Produk gratis',idStr:true,idPrefix:'f',pageSize
 {k:'reqWa',l:'Syarat: nomor WA yang wajib disimpan',hint:'Contoh 628xxx. Kosongkan bila tidak dipakai.'},
 {k:'reqCh',l:'Syarat: link saluran yang wajib diikuti',hint:'Diawali https://. Kosongkan bila tidak dipakai.'},
 {k:'reqProof',l:'Wajib unggah screenshot bukti',t:'toggle'},
+{k:'raffle',l:'Mode undian (peserta daftar, pemenang diacak)',t:'toggle'},
   {k:'link',l:'Tautan tujuan (khusus jenis Tautan)',full:true,ph:'https://chat.whatsapp.com/...'},
   {k:'hot',l:'Beri label BARU',t:'toggle'},{k:'on',l:'Tampilkan di situs',t:'toggle'}],
  validate:v=>{if(v.kind=='link'&&!/^(https?:\/\/|#|\/)/i.test(String(v.link||'').trim()))return 'Isi tautan tujuan yang diawali https://'},
@@ -539,7 +540,7 @@ document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.act=
 const rowS='display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px;border-top:1px solid var(--line,#ddd)';
 const none=t=>`<p class="dim" style="padding:12px">${t}</p>`;
 const dueOf=o=>{const m=String(o.item||'').match(/(\d+)\s*hari/i),d=m?+m[1]:/bulanan/i.test(o.item||'')?30:0;return d?+new Date(o.at)+d*864e5:0};
-V.antrean={t:'Antrean joki',sub:'Pesanan lunas yang belum selesai',render(){const L=allOrders().filter(o=>o.pay=='Lunas'&&o.st>=0&&o.st<3).sort((a,b)=>(dueOf(a)||9e15)-(dueOf(b)||9e15));
+V.antrean={t:'Antrean joki',sub:'Pesanan lunas yang belum selesai',render(){const L=allOrders().filter(o=>o.pay=='Lunas'&&o.st>=0&&o.st<3&&!/^(Undian|Tidak menang):/.test(o.item)).sort((a,b)=>(dueOf(a)||9e15)-(dueOf(b)||9e15));
 return head('Antrean joki',L.length+' pesanan menunggu, yang paling mendesak di atas. Tenggat dihitung dari tanggal pesan.')+`<div class="card flat">${L.map(o=>{const d=dueOf(o),h=Math.ceil((d-Date.now())/36e5);return `<div style="${rowS}"><div style="flex:1;min-width:180px"><b>${esc(o.cust||'Pelanggan')}</b><div class="dim">${esc(o.id)} · ${esc(o.item)}</div><div style="${d&&h<24?'color:#d33;font-weight:600':''}">${d?(h<0?'Lewat tenggat '+Math.ceil(-h/24)+' hari':h<24?'Sisa '+h+' jam':'Sisa '+Math.ceil(h/24)+' hari'):'Tanpa tenggat'} · ${o.st?'Dikerjakan':'Belum dikerjakan'}</div></div>${o.w?`<button class="btn g" data-act="wa" data-w="${esc(o.w)}">Chat</button>`:''}<button class="btn" data-act="qst" data-id="${esc(o.id)}" data-v="${o.st?3:1}">${o.st?'Selesai':'Mulai'}</button></div>`}).join('')||none('Antrean kosong.')}</div>`}};
 ACT.qst=a=>{const o=allOrders().find(x=>x.id==a.dataset.id);if(!o)return;const v=+a.dataset.v;patchOrder(o,x=>{x.st=v});log(v==3?'Pesanan selesai':'Pesanan dikerjakan',o.id);save();draw();toast(v==3?'Ditandai selesai':'Mulai dikerjakan')};
 /* Laporan penjualan */
@@ -561,3 +562,10 @@ async function boot(){DB=seedDB();try{const t=localStorage.getItem('pnz_adm_them
 setInterval(()=>{if(!document.hidden&&DB&&DB.auth&&DB.auth.email){loadSO().then(updBadges);loadUse()}},4000);
 
 boot();
+
+/* Undian produk gratis */
+V.undian={t:'Undian',sub:'Acak pemenang produk gratis',render(){const L=(DB.freebies||[]).filter(f=>f.raffle);
+return head('Undian','Aktifkan Mode undian di Produk gratis. Satu undian hanya bisa diacak sekali.')+`<div class="card flat">${L.map(f=>`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px;border-top:1px solid var(--line,#ddd)"><b style="flex:1">${esc(f.t)}</b><button class="btn" data-act="acak" data-id="${esc(f.id)}">Acak pemenang</button></div>`).join('')||'<p class="dim" style="padding:12px">Belum ada produk dengan Mode undian.</p>'}</div>`}};
+ACT.acak=async b=>{if(!confirm('Acak pemenang sekarang? Pendaftaran ditutup dan hasilnya tidak bisa diulang.'))return;
+try{const r=await fetch('/api/admin/draw',{method:'POST',headers:{'content-type':'application/json','x-pnz':'1'},body:JSON.stringify({fid:b.dataset.id})}),j=await r.json();
+if(!r.ok)return toast(j.msg||'Gagal mengacak');alert('Pemenang dari '+j.count+' peserta:\n'+j.n+'\n+'+j.w+'\nNomor pesanan: '+j.id);location.reload()}catch(e){toast('Koneksi bermasalah')}};
