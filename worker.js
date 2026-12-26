@@ -171,7 +171,8 @@ async function claimFree(req, env) {
   if (f.reqProof && (!/^data:image\/(png|jpe?g|webp);base64,/.test(img) || img.length > 1.5e6)) return J({ msg: 'Unggah screenshot bukti syarat dulu.' }, 400);
   const bl = await q(env, 'SELECT until FROM blocked WHERE w=?', w).first();
   if (bl && bl.until > now) return J({ msg: 'Nomor ini diblokir sementara. Hubungi admin bila ada kekeliruan.' }, 403);
-  const o = { id: 'PNZ-' + rnd(3).toUpperCase(), tok: rnd(24), n, w, t: t || '-', pk: String(f.t).slice(0, 80), est: +f.days > 0 ? (+f.days) + ' hari' : 'Gratis', base: 0, addon: 0, code: 0, total: 0, pay: 'Lunas', st: 0, dead: 0, iph, at: now, up: now, exp: now, fid: f.id };
+  const o = { id: 'PNZ-' + rnd(3).toUpperCase(), tok: rnd(24), n, w, t: t || '-', pk: ((f.raffle ? 'Undian: ' : '') + String(f.t)).slice(0, 80), est: +f.days > 0 ? (+f.days) + ' hari' : 'Gratis', base: 0, addon: 0, code: 0, total: 0, pay: 'Lunas', st: 0, dead: 0, iph, at: now, up: now, exp: now, fid: f.id };
+  if (f.raffle && await q(env, "SELECT 1 x FROM orders WHERE fid=? AND pk LIKE 'MENANG:%'", f.id).first()) return J({ msg: 'Undian ini sudah selesai.' }, 409);
   // Satu pernyataan atomik: cek kuota, satu klaim per nomor, dan batas per jaringan sekaligus saat menyimpan.
   const r = await q(env, `INSERT INTO orders(id,tok,n,w,t,pk,est,base,addon,code,total,pay,st,dead,iph,at,up,exp,fid)
     SELECT ?1,?2,?3,?4,?5,?6,?7,0,0,0,0,'Lunas',0,0,?8,?9,?9,?9,?10
@@ -231,6 +232,20 @@ async function casakuTest(env) {
     const r = await kipay(env, '', { amount: 1000, note: 'TES' }), d = r.data;
     return J({ hasil: r.ok && (d.qr_payload || d.qr_string) ? 'BERHASIL' : 'GAGAL membuat QRIS', kode: r.kode, mode: d.mode, pesan: r.isi.message || r.isi.error, isiData: Object.keys(d) });
   } catch (e) { return J({ hasil: 'Tidak bisa menghubungi KiPay', pesan: e.name }) }
+}
+
+// Undian: pilih satu pemenang secara acak dari semua peserta di database
+async function draw(req, env) {
+  const fid = String((await req.json().catch(() => ({}))).fid || '');
+  if (await q(env, "SELECT 1 x FROM orders WHERE fid=? AND pk LIKE 'MENANG:%'", fid).first()) return J({ msg: 'Undian ini sudah pernah diacak.' }, 409);
+  const where = "fid=? AND dead=0 AND st>=0 AND pk LIKE 'Undian:%'";
+  const count = (await q(env, 'SELECT COUNT(*) c FROM orders WHERE ' + where, fid).first()).c;
+  if (!count) return J({ msg: 'Belum ada peserta.' }, 400);
+  const x = crypto.getRandomValues(new Uint32Array(1))[0] % count;
+  const win = await q(env, 'SELECT id,n,w,pk FROM orders WHERE ' + where + ' ORDER BY id LIMIT 1 OFFSET ?', fid, x).first();
+  await q(env, "UPDATE orders SET pk=replace(pk,'Undian:','MENANG:'),up=? WHERE id=?", NOW(), win.id).run();
+  await q(env, "UPDATE orders SET pk=replace(pk,'Undian:','Tidak menang:'),st=3,up=? WHERE fid=? AND pk LIKE 'Undian:%'", NOW(), fid).run();
+  return J({ n: win.n, w: win.w, id: win.id, count });
 }
 
 async function newOrder(req, env) {
@@ -304,6 +319,7 @@ async function admin(req, env, u, p, me) {
     return J({ ok: 1 });
   }
   if (p === '/api/admin/kipay-test' && m === 'GET') return casakuTest(env);
+  if (p === '/api/admin/draw' && m === 'POST') return draw(req, env);
   if (p === '/api/admin/usage' && m === 'GET') {
     const free = {}, promo = {};
     for (const r of (await q(env, 'SELECT fid,COUNT(*) c FROM orders WHERE fid IS NOT NULL AND dead=0 AND st>=0 GROUP BY fid').all()).results) free[r.fid] = r.c;
