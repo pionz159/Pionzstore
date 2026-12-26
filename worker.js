@@ -188,53 +188,49 @@ async function claimFree(req, env) {
   return J({ ok: 1, order: pub(o) });
 }
 
-// Casaku: QRIS dinamis + status lunas otomatis. Tanpa 3 secret ini, web memakai QRIS manual.
-async function casaku(env, path, body) {
-  const r = await fetch('https://api.casaku.id' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-license-key': String(env.CASAKU_LICENSE_KEY).trim() }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+// KiPay: QRIS dinamis. Tanpa secret KIPAY_API_KEY, web memakai QRIS manual.
+async function kipay(env, path, body) {
+  const key = encodeURIComponent(String(env.KIPAY_API_KEY).trim());
+  const r = await fetch(`https://api.kipay.biz.id/api/pay/${key}/transactions${path}`, { method: body ? 'POST' : 'GET', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(8000) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) console.error('casaku', r.status, j.message);
-  return r.ok ? j.data : null;
+  return { ok: r.ok, kode: r.status, isi: j, data: j.data || j.transaction || j };
 }
-async function casakuCreate(env, o, minutes) {
-  if (!env.CASAKU_LICENSE_KEY || !env.CASAKU_QR_ID || !env.CASAKU_PACKAGE_ID || o.total <= 0) return;
+async function casakuCreate(env, o) {
+  if (!env.KIPAY_API_KEY || o.total <= 0) return;
   try {
-    const d = await casaku(env, '/api/generate/v2/qris', { qr_id: String(env.CASAKU_QR_ID).trim(), amount: o.total, useUniqueCode: true, packageIds: [String(env.CASAKU_PACKAGE_ID).trim()], expiredInMinutes: minutes, qrType: 'dynamic', paymentMethod: 'qris', useQris: true });
-    if (!d?.qr_string || !d.transactionId || !(+d.totalAmount >= o.total)) return;
-    o.code = +d.totalAmount - o.total; o.total = +d.totalAmount;
+    const { ok, kode, data: d } = await kipay(env, '', { amount: o.total, note: o.id });
+    const qr = d.qr_payload || d.qr_string;
+    if (!ok || !qr || !d.trx_id || !(+d.amount >= o.total)) return console.error('kipay', kode);
+    o.code = +d.amount - o.total; o.total = +d.amount;
     await q(env, 'UPDATE orders SET code=?,total=? WHERE id=?', o.code, o.total, o.id).run();
-    await q(env, 'INSERT INTO csk(oid,tx,qr) VALUES(?,?,?)', o.id, d.transactionId, d.qr_string).run();
-    return d.qr_string;
-  } catch (e) { console.error('casaku', e) }
+    await q(env, 'INSERT INTO csk(oid,tx,qr) VALUES(?,?,?)', o.id, String(d.trx_id), qr).run();
+    return qr;
+  } catch (e) { console.error('kipay', e.message) }
+}
+// Status selalu ditanyakan langsung ke KiPay, isi webhook tidak dipercaya begitu saja
+async function cekLunas(env, o) {
+  try {
+    const { ok, data: d } = await kipay(env, '/' + encodeURIComponent(o.tx));
+    if (ok && d.status === 'paid' && +d.amount === o.total) await markPaid(env, o.id);
+  } catch (e) { console.error('kipay', e.message) }
 }
 const markPaid = (env, id) => q(env, "UPDATE orders SET pay='Lunas',st=1,dead=0,rej=NULL,up=? WHERE id=? AND pay<>'Lunas'", NOW(), id).run();
 async function casakuWebhook(req, env) {
-  const raw = await req.text(), sig = String(req.headers.get('x-casaku-signature') || '').toLowerCase(), secret = String(env.CASAKU_WEBHOOK_SECRET || '').trim();
-  if (!secret) return J({ msg: 'Belum dikonfigurasi' }, 503);
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const exp = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(raw)))].map(x => x.toString(16).padStart(2, '0')).join('');
-  let diff = sig.length ^ exp.length; for (let i = 0; i < exp.length; i++) diff |= exp.charCodeAt(i) ^ sig.charCodeAt(i);
-  if (diff) return J({ msg: 'Signature salah' }, 401);
-  let b; try { b = JSON.parse(raw) } catch { return J({ msg: 'Data salah' }, 400) }
-  if (b.status === 'paid') {
-    const o = await q(env, 'SELECT o.id,o.total FROM csk c JOIN orders o ON o.id=c.oid WHERE c.tx=?', String(b.transactionId || '-')).first();
-    if (o && +b.amount === o.total) await markPaid(env, o.id);
+  const b = await req.json().catch(() => ({})), tx = String(b.trx_id || b.data?.trx_id || b.transaction?.trx_id || '');
+  if (tx && env.KIPAY_API_KEY) {
+    const o = await q(env, "SELECT o.id,o.total,c.tx FROM csk c JOIN orders o ON o.id=c.oid WHERE c.tx=? AND o.pay<>'Lunas'", tx).first();
+    if (o) await cekLunas(env, o);
   }
   return J({ status: 'success' });
 }
 
-// Diagnosa: buka /api/admin/casaku-test saat sudah login admin
+// Diagnosa: buka /api/admin/kipay-test saat sudah login admin
 async function casakuTest(env) {
-  const belum = ['CASAKU_LICENSE_KEY', 'CASAKU_WEBHOOK_SECRET', 'CASAKU_QR_ID', 'CASAKU_PACKAGE_ID'].filter(k => !String(env[k] || '').trim());
-  if (belum.length) return J({ hasil: 'Secret belum terbaca: ' + belum.join(', ') });
-  const headers = { 'content-type': 'application/json', 'x-license-key': String(env.CASAKU_LICENSE_KEY).trim() };
-  const call = async (path, body) => { const r = await fetch('https://api.casaku.id' + path, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body), signal: AbortSignal.timeout(8000) }); return { kode: r.status, isi: await r.json().catch(() => ({})) } };
+  if (!String(env.KIPAY_API_KEY || '').trim()) return J({ hasil: 'Secret KIPAY_API_KEY belum terbaca' });
   try {
-    const hp = await call('/api/device/check');
-    const t = await call('/api/generate/v2/qris', { qr_id: String(env.CASAKU_QR_ID).trim(), amount: 1000, useUniqueCode: true, packageIds: [String(env.CASAKU_PACKAGE_ID).trim()], expiredInMinutes: 5, qrType: 'dynamic', paymentMethod: 'qris', useQris: true });
-    const d = t.isi.data || {};
-    if (d.transactionId) await call('/api/generate/cancel-status', { transactionId: d.transactionId });
-    return J({ hasil: d.qr_string ? 'BERHASIL' : 'GAGAL membuat QRIS', kode: t.kode, pesan: t.isi.message || t.isi.error, isiData: Object.keys(d), hp: hp.isi.data || hp.isi.message || hp.kode, packageId: env.CASAKU_PACKAGE_ID });
-  } catch (e) { return J({ hasil: 'Tidak bisa menghubungi casaku', pesan: String(e.message || e) }) }
+    const r = await kipay(env, '', { amount: 1000, note: 'TES' }), d = r.data;
+    return J({ hasil: r.ok && (d.qr_payload || d.qr_string) ? 'BERHASIL' : 'GAGAL membuat QRIS', kode: r.kode, mode: d.mode, pesan: r.isi.message || r.isi.error, isiData: Object.keys(d) });
+  } catch (e) { return J({ hasil: 'Tidak bisa menghubungi KiPay', pesan: e.name }) }
 }
 
 async function newOrder(req, env) {
@@ -255,7 +251,7 @@ async function newOrder(req, env) {
   if (pc) { const r = await promoCalc(env, db, pc, c.sub, w); if (r.msg) return J({ msg: r.msg }, 400); disc = r.disc }
   const code = 0, o = { id: 'PNZ-' + rnd(3).toUpperCase(), tok: rnd(24), n, w, t, pk: pk.t, est: pk.days ? pk.days + ' hari' : String(b.est || '').slice(0, 40), base, addon, code, total: c.sub - disc, pay: 'Belum dibayar', st: 0, dead: 0, iph, at: now, up: now, exp: now + (+rule.expiry || 15) * 6e4, promo: disc ? pc : null, disc };
   await q(env, 'INSERT INTO orders(id,tok,n,w,t,pk,est,base,addon,code,total,pay,st,dead,iph,at,up,exp,promo,disc) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', o.id, o.tok, o.n, o.w, o.t, o.pk, o.est, o.base, o.addon, o.code, o.total, o.pay, o.st, 0, o.iph, o.at, o.up, o.exp, o.promo, o.disc).run();
-  const qr = await casakuCreate(env, o, +rule.expiry || 15);
+  const qr = await casakuCreate(env, o);
   return J({ ok: 1, order: { ...pub(o), qr } });
 }
 
@@ -307,7 +303,7 @@ async function admin(req, env, u, p, me) {
     await q(env, "INSERT INTO kv(k,v) VALUES('db',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", s).run(); await dropReports(env, rs);
     return J({ ok: 1 });
   }
-  if (p === '/api/admin/casaku-test' && m === 'GET') return casakuTest(env);
+  if (p === '/api/admin/kipay-test' && m === 'GET') return casakuTest(env);
   if (p === '/api/admin/usage' && m === 'GET') {
     const free = {}, promo = {};
     for (const r of (await q(env, 'SELECT fid,COUNT(*) c FROM orders WHERE fid IS NOT NULL AND dead=0 AND st>=0 GROUP BY fid').all()).results) free[r.fid] = r.c;
@@ -347,7 +343,7 @@ async function admin(req, env, u, p, me) {
 
 async function route(req, env, u) {
   const p = u.pathname, m = req.method; let x;
-  if (p === '/api/casaku/webhook' && m === 'POST') return casakuWebhook(req, env);
+  if (p === '/api/kipay/webhook' && m === 'POST') return casakuWebhook(req, env);
   if (m !== 'GET' && m !== 'HEAD') { const o = req.headers.get('origin'); if ((o && o !== u.origin) || req.headers.get('x-pnz') !== '1') return J({ msg: 'Permintaan ditolak' }, 403) }
   if (p === '/api/login' && m === 'POST') return login(req, env);
   if (p === '/api/logout' && m === 'POST') return J({ ok: 1 }, 200, { 'set-cookie': cookie('', 0) });
@@ -374,8 +370,8 @@ async function route(req, env, u) {
   if (x && !x[2] && m === 'GET') {
     const tok = u.searchParams.get('tok') || '-', find = () => q(env, 'SELECT o.*,c.tx,c.qr FROM orders o LEFT JOIN csk c ON c.oid=o.id WHERE o.id=? AND o.tok=?', x[1], tok).first();
     let o = await find();
-    // Cadangan bila webhook tidak sampai: tanya status ke casaku sebelum pesanan dikedaluwarsakan
-    if (o?.tx && o.pay === 'Belum dibayar' && env.CASAKU_LICENSE_KEY) { try { if ((await casaku(env, '/api/generate/check-status', { transactionId: o.tx }))?.status === 'paid') await markPaid(env, o.id) } catch (e) { console.error('casaku', e) } }
+    // Cadangan bila webhook tidak sampai: tanya KiPay sebelum pesanan dikedaluwarsakan
+    if (o?.tx && o.pay === 'Belum dibayar' && env.KIPAY_API_KEY) await cekLunas(env, o);
     await sweep(env); o = await find();
     return o ? J({ ...pub(o), qr: o.qr || undefined }) : J({ msg: 'Pesanan tidak ditemukan' }, 404);
   }
