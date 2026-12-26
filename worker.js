@@ -222,6 +222,21 @@ async function casakuWebhook(req, env) {
   return J({ status: 'success' });
 }
 
+// Diagnosa: buka /api/admin/casaku-test saat sudah login admin
+async function casakuTest(env) {
+  const belum = ['CASAKU_LICENSE_KEY', 'CASAKU_WEBHOOK_SECRET', 'CASAKU_QR_ID', 'CASAKU_PACKAGE_ID'].filter(k => !String(env[k] || '').trim());
+  if (belum.length) return J({ hasil: 'Secret belum terbaca: ' + belum.join(', ') });
+  const headers = { 'content-type': 'application/json', 'x-license-key': String(env.CASAKU_LICENSE_KEY).trim() };
+  const call = async (path, body) => { const r = await fetch('https://api.casaku.id' + path, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body), signal: AbortSignal.timeout(8000) }); return { kode: r.status, isi: await r.json().catch(() => ({})) } };
+  try {
+    const hp = await call('/api/device/check');
+    const t = await call('/api/generate/v2/qris', { qr_id: String(env.CASAKU_QR_ID).trim(), amount: 1000, useUniqueCode: true, packageIds: [String(env.CASAKU_PACKAGE_ID).trim()], expiredInMinutes: 5, qrType: 'dynamic', paymentMethod: 'qris', useQris: true });
+    const d = t.isi.data || {};
+    if (d.transactionId) await call('/api/generate/cancel-status', { transactionId: d.transactionId });
+    return J({ hasil: d.qr_string ? 'BERHASIL' : 'GAGAL membuat QRIS', kode: t.kode, pesan: t.isi.message || t.isi.error, isiData: Object.keys(d), hp: hp.isi.data || hp.isi.message || hp.kode, packageId: env.CASAKU_PACKAGE_ID });
+  } catch (e) { return J({ hasil: 'Tidak bisa menghubungi casaku', pesan: String(e.message || e) }) }
+}
+
 async function newOrder(req, env) {
   const b = await req.json().catch(() => ({})), n = String(b.n || '').trim().slice(0, 80), t = String(b.t || '').trim().slice(0, 600), w = String(b.w || '').replace(/\D/g, '');
   if (b.hp || !n || !t || !/^628\d{7,12}$/.test(w)) return J({ msg: 'Data pesanan tidak valid' }, 400);
@@ -292,6 +307,7 @@ async function admin(req, env, u, p, me) {
     await q(env, "INSERT INTO kv(k,v) VALUES('db',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", s).run(); await dropReports(env, rs);
     return J({ ok: 1 });
   }
+  if (p === '/api/admin/casaku-test' && m === 'GET') return casakuTest(env);
   if (p === '/api/admin/usage' && m === 'GET') {
     const free = {}, promo = {};
     for (const r of (await q(env, 'SELECT fid,COUNT(*) c FROM orders WHERE fid IS NOT NULL AND dead=0 AND st>=0 GROUP BY fid').all()).results) free[r.fid] = r.c;
