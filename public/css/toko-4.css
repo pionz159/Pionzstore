@@ -1,0 +1,11 @@
+/* transisi antar halaman + efek saat ditekan */
+@media(prefers-reduced-motion:no-preference){
+html.sudah main>section:not([hidden]){animation:pindah .32s cubic-bezier(.22,1,.36,1) backwards}
+@keyframes pindah{from{opacity:0;transform:translate3d(0,16px,0)}}
+.tile,.btn,.qc a,#bn a,.pc,.jp{-webkit-tap-highlight-color:transparent}
+.tile,.btn,.qc a,#bn a{transition:scale .15s ease}
+.tile:active,.btn:active,.qc a:active{scale:.95}
+#bn a:active{scale:.9}
+#bn a.on svg{animation:ikon .4s cubic-bezier(.3,1.6,.5,1)}
+@keyframes ikon{from{transform:scale(.7)}}
+}

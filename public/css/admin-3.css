@@ -1,0 +1,2 @@
+html:root:not([data-theme="dark"]) body .pgh{background:transparent;border:0}
+@media(max-width:860px){html:root:not([data-theme="dark"]) body #nav .ni:not(.on){background:transparent}}

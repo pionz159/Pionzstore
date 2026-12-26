@@ -1,0 +1,4 @@
+/* efek muncul saat di-scroll */
+html body .rv,html body .rv.in{opacity:1;transform:none}
+.gs{transition:opacity .6s ease,translate .6s cubic-bezier(.22,1,.36,1),scale .6s cubic-bezier(.22,1,.36,1)!important}
+.gs.gl{opacity:0!important;translate:0 44px;scale:.94}

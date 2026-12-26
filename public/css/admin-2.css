@@ -1,0 +1,56 @@
+/* ===== v12: membulat, tanpa kesan kotak-kotak ===== */
+html body{background:radial-gradient(circle at 1px 1px,#b4d6f7 1.1px,transparent 1.6px) 0 0/22px 22px,#eaf4ff}
+html:root[data-theme="dark"] body{background:var(--bg)}
+html body #view .card{border:0;border-radius:28px;box-shadow:0 12px 32px -18px #1b6fd04d}
+html body :is(.btn,.chip,.seg,.seg button,.pill,.srch){border-radius:99px}
+html body .ibtn{border-radius:50%;border-color:transparent;background:var(--pan2)}
+html body :is(input,select){border-radius:99px;padding-left:18px}
+html body .sbox input{padding-left:40px}
+html body textarea{border-radius:22px}
+html body :is(.alert,.preset,.swatch,.up,.chk-row,.proof,.pcard,.eq,.rejbox,.code){border-radius:22px}
+html body .modal{border-radius:32px}
+html body #top{border:0;border-radius:0 0 28px 28px;box-shadow:0 8px 24px -16px #1b6fd066}
+html body .pgh{background:transparent;border:0;padding:0 6px;color:var(--ink)}
+html body .pgh h2{display:none}html body .pgh p{color:var(--mute)}
+html body .pgh .btn.g{color:var(--ink);border-color:var(--line2)}
+html body #view .hero{background:linear-gradient(120deg,#0a45c2,#1190e8 68%,#26c6f1);border:0;border-radius:34px;color:#fff;box-shadow:0 18px 36px -16px #0a45c780}
+html body #view .hero :is(.greet,.greet b,.big,.disp,.mute,.dim,.sub,.leg,h3){color:#fff}
+html body #view .hero .chart text{fill:#e3f1ff}
+html body #view .hero .r{border-color:#ffffff33}
+html body #view .hero .seg{background:#ffffff24;border:0}html body #view .hero .seg button{color:#fff}html body #view .hero .seg .on{background:#fff;color:#0a45c2}
+/* ringkasan angka jadi satu kartu berbaris */
+html body #view .g4{gap:0;background:var(--pan);border-radius:28px;overflow:hidden;box-shadow:0 12px 32px -18px #1b6fd04d}
+html body #view .g4>.card{border-radius:0;box-shadow:none;border-bottom:1px solid var(--line);transform:none}
+html body #view .kpi .ic{border-radius:50%;background:var(--pan2);color:var(--ac)}
+html body th{background:transparent}
+/* login */
+html body #login{background:linear-gradient(120deg,#0a45c2,#1190e8 68%,#26c6f1) top/100% 42% no-repeat,#eaf4ff}
+html body .lg-card{border:0;border-radius:40px;box-shadow:0 30px 60px -24px #0a45c766}
+html body .lg-card input{border-radius:99px}
+@media(max-width:860px){
+ html body #view .g4{display:block}
+ html body #view .g4>.card{display:flex;flex-direction:row;align-items:center;gap:14px;padding:15px 20px}
+ html body #view .g4>.card .ic{margin:0;order:-1}
+ html body #view .g4>.card .l{margin-left:auto;text-align:right;max-width:48%}
+ html body #view .chips,html body #view .tbar .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ html body #view .chips>*{flex:none}
+ html body #view .tw tr{border:0;border-radius:22px;background:var(--bg2)}
+ /* menu: lembar dari bawah, berbentuk daftar */
+ html body #side{top:auto;height:86%;width:100%;border:0;border-radius:36px 36px 0 0;background:var(--pan);transform:translateY(105%);padding-bottom:84px}
+ html body #side.on{transform:none;box-shadow:0 -20px 60px #0b2a5b55}
+ html body #side::before{content:"";width:46px;height:5px;border-radius:9px;background:var(--line2);margin:12px auto 0;flex:none}
+ html body #side .brand{padding:10px 16px 6px}
+ html body #nav{display:block;padding:0 16px}
+ html body #nav .ng{margin:16px 6px 4px}
+ html body #nav .ni,html body #nav .ni.on{flex-direction:row;justify-content:flex-start;text-align:left;gap:14px;font-size:14.5px;padding:8px;border-radius:99px;background:transparent}
+ html body #nav .ni.on{background:var(--pan2);color:var(--ac)}
+ html body #nav .ni svg{width:40px;height:40px;padding:10px;border-radius:50%;background:var(--pan2);color:var(--ac)}
+ html body #nav .ni.on svg{background:var(--ac);color:#fff}
+ html body #nav .ni::after{content:"\203A";margin-left:auto;font-size:22px;color:var(--dim)}
+ html body #nav .ni .cnt{position:static;margin-left:auto}
+ html body .me{border:0;background:var(--pan2);border-radius:99px;margin:8px 16px}
+ html body #bbar{left:14px;right:14px;bottom:12px;border:0;border-radius:99px;padding:6px;box-shadow:0 14px 34px -10px #0a45c766}
+ html body #bbar>*{border-radius:99px}
+ html body #bbar .on{background:var(--ac);color:#fff}
+ html body #view{padding-bottom:110px}
+}

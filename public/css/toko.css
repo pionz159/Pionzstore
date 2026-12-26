@@ -1,0 +1,2 @@
+/* menu beranda: 3 di atas, sisanya di tengah */
+@media(max-width:600px){#tiles{display:flex;flex-wrap:wrap;justify-content:center}#tiles .tile{width:calc((100% - 18px)/3)}}
