@@ -17,6 +17,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,tok TEXT,n TEXT,w TEXT,t TEXT,pk TEXT,est TEXT,base INTEGER,addon INTEGER,code INTEGER,total INTEGER,pay TEXT,st INTEGER,dead INTEGER DEFAULT 0,rej TEXT,proof TEXT,proof_img TEXT,iph TEXT,at INTEGER,up INTEGER,exp INTEGER,fid TEXT,promo TEXT,disc INTEGER DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS blocked(w TEXT PRIMARY KEY,n INTEGER,until INTEGER)',
   'CREATE TABLE IF NOT EXISTS tries(k TEXT PRIMARY KEY,n INTEGER,until INTEGER)',
+  'CREATE TABLE IF NOT EXISTS csk(oid TEXT PRIMARY KEY,tx TEXT,qr TEXT)',
   'CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY,w TEXT,reason TEXT,cat TEXT,at INTEGER,iph TEXT)'];
 const DEF_PK = [1, 2, 3, 4, 5, 6, 7].map(n => ({ id: 'j' + n, t: 'Joki ' + n + ' Hari', days: n, p: n * 5000 })).concat([{ id: 'jb', t: 'Joki Bulanan', days: 30, p: 80000 }]);
 const DEF_AD = [{ id: 'd1', p: 5000 }, { id: 'fc', p: 3000 }];
@@ -119,20 +120,6 @@ async function login(req, env) {
 
 const closedMsg = d => { const s = d?.settings || {}; return s.maintenance ? 'Situs sedang pemeliharaan. Silakan coba lagi nanti.' : s.orderClosed ? (s.orderClosedMsg || 'Order sedang ditutup sementara. Silakan coba lagi nanti.') : '' };
 
-// Notifikasi Telegram (secret TG_TOKEN dan TG_CHAT). Gagal kirim tidak boleh menggagalkan pesanan.
-async function notify(env, text) {
-  // Buang spasi, baris baru, < > dan awalan "bot" yang sering ikut tersalin
-  const tk = String(env.TG_TOKEN || '').replace(/[\s<>"']/g, '').replace(/^bot/i, ''), chat = String(env.TG_CHAT || '').replace(/[\s<>"']/g, '');
-  if (!tk || !chat) return 'TG_TOKEN atau TG_CHAT belum terbaca.';
-  try {
-    const r = await fetch(`https://api.telegram.org/bot${tk}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text }), signal: AbortSignal.timeout(5000) });
-    if (r.ok) return '';
-    if (r.status === 401 || r.status === 404) return 'Token salah. Salin ulang TG_TOKEN dari @BotFather.';
-    const j = await r.json().catch(() => ({}));
-    return 'Telegram menolak: ' + (j.description || r.status);
-  } catch { return 'Tidak bisa menghubungi Telegram.' }
-}
-
 async function sweep(env) {
   const rule = (await getDB(env))?.settings || {}, strikes = +rule.strikes || 2, block = (+rule.blockHours || 24) * 36e5;
   const now = NOW(), r = await q(env, "SELECT id,w FROM orders WHERE pay='Belum dibayar' AND dead=0 AND exp<?", now).all();
@@ -198,8 +185,41 @@ async function claimFree(req, env) {
     return J({ msg: 'Terlalu banyak klaim dari jaringan ini hari ini. Coba lagi besok.' }, 429);
   }
   if (f.reqProof) await q(env, "UPDATE orders SET proof='syarat',proof_img=? WHERE id=?", img, o.id).run();
-  await notify(env, `Klaim gratis ${o.id}\n${o.n} - ${o.pk}\nCek di admin.`);
   return J({ ok: 1, order: pub(o) });
+}
+
+// Casaku: QRIS dinamis + status lunas otomatis. Tanpa 3 secret ini, web memakai QRIS manual.
+async function casaku(env, path, body) {
+  const r = await fetch('https://api.casaku.id' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-license-key': String(env.CASAKU_LICENSE_KEY).trim() }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) console.error('casaku', r.status, j.message);
+  return r.ok ? j.data : null;
+}
+async function casakuCreate(env, o, minutes) {
+  if (!env.CASAKU_LICENSE_KEY || !env.CASAKU_QR_ID || !env.CASAKU_PACKAGE_ID || o.total <= 0) return;
+  try {
+    const d = await casaku(env, '/api/generate/v2/qris', { qr_id: String(env.CASAKU_QR_ID).trim(), amount: o.total, useUniqueCode: true, packageIds: [String(env.CASAKU_PACKAGE_ID).trim()], expiredInMinutes: minutes, qrType: 'dynamic', paymentMethod: 'qris', useQris: true });
+    if (!d?.qr_string || !d.transactionId || !(+d.totalAmount >= o.total)) return;
+    o.code = +d.totalAmount - o.total; o.total = +d.totalAmount;
+    await q(env, 'UPDATE orders SET code=?,total=? WHERE id=?', o.code, o.total, o.id).run();
+    await q(env, 'INSERT INTO csk(oid,tx,qr) VALUES(?,?,?)', o.id, d.transactionId, d.qr_string).run();
+    return d.qr_string;
+  } catch (e) { console.error('casaku', e) }
+}
+const markPaid = (env, id) => q(env, "UPDATE orders SET pay='Lunas',st=1,dead=0,rej=NULL,up=? WHERE id=? AND pay<>'Lunas'", NOW(), id).run();
+async function casakuWebhook(req, env) {
+  const raw = await req.text(), sig = String(req.headers.get('x-casaku-signature') || '').toLowerCase(), secret = String(env.CASAKU_WEBHOOK_SECRET || '').trim();
+  if (!secret) return J({ msg: 'Belum dikonfigurasi' }, 503);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const exp = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(raw)))].map(x => x.toString(16).padStart(2, '0')).join('');
+  let diff = sig.length ^ exp.length; for (let i = 0; i < exp.length; i++) diff |= exp.charCodeAt(i) ^ sig.charCodeAt(i);
+  if (diff) return J({ msg: 'Signature salah' }, 401);
+  let b; try { b = JSON.parse(raw) } catch { return J({ msg: 'Data salah' }, 400) }
+  if (b.status === 'paid') {
+    const o = await q(env, 'SELECT o.id,o.total FROM csk c JOIN orders o ON o.id=c.oid WHERE c.tx=?', String(b.transactionId || '-')).first();
+    if (o && +b.amount === o.total) await markPaid(env, o.id);
+  }
+  return J({ status: 'success' });
 }
 
 async function newOrder(req, env) {
@@ -220,8 +240,8 @@ async function newOrder(req, env) {
   if (pc) { const r = await promoCalc(env, db, pc, c.sub, w); if (r.msg) return J({ msg: r.msg }, 400); disc = r.disc }
   const code = 0, o = { id: 'PNZ-' + rnd(3).toUpperCase(), tok: rnd(24), n, w, t, pk: pk.t, est: pk.days ? pk.days + ' hari' : String(b.est || '').slice(0, 40), base, addon, code, total: c.sub - disc, pay: 'Belum dibayar', st: 0, dead: 0, iph, at: now, up: now, exp: now + (+rule.expiry || 15) * 6e4, promo: disc ? pc : null, disc };
   await q(env, 'INSERT INTO orders(id,tok,n,w,t,pk,est,base,addon,code,total,pay,st,dead,iph,at,up,exp,promo,disc) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', o.id, o.tok, o.n, o.w, o.t, o.pk, o.est, o.base, o.addon, o.code, o.total, o.pay, o.st, 0, o.iph, o.at, o.up, o.exp, o.promo, o.disc).run();
-  await notify(env, `Pesanan baru ${o.id}\n${o.n} - ${o.pk}\nTotal ${rupiah(o.total)} (belum dibayar)`);
-  return J({ ok: 1, order: pub(o) });
+  const qr = await casakuCreate(env, o, +rule.expiry || 15);
+  return J({ ok: 1, order: { ...pub(o), qr } });
 }
 
 async function strip(o, acc) {
@@ -272,7 +292,6 @@ async function admin(req, env, u, p, me) {
     await q(env, "INSERT INTO kv(k,v) VALUES('db',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", s).run(); await dropReports(env, rs);
     return J({ ok: 1 });
   }
-  if (p === '/api/admin/notify-test' && m === 'POST') { const err = await notify(env, 'Tes notifikasi Pionz Store berhasil.'); return err ? J({ msg: err }, 400) : J({ ok: 1 }) }
   if (p === '/api/admin/usage' && m === 'GET') {
     const free = {}, promo = {};
     for (const r of (await q(env, 'SELECT fid,COUNT(*) c FROM orders WHERE fid IS NOT NULL AND dead=0 AND st>=0 GROUP BY fid').all()).results) free[r.fid] = r.c;
@@ -312,6 +331,7 @@ async function admin(req, env, u, p, me) {
 
 async function route(req, env, u) {
   const p = u.pathname, m = req.method; let x;
+  if (p === '/api/casaku/webhook' && m === 'POST') return casakuWebhook(req, env);
   if (m !== 'GET' && m !== 'HEAD') { const o = req.headers.get('origin'); if ((o && o !== u.origin) || req.headers.get('x-pnz') !== '1') return J({ msg: 'Permintaan ditolak' }, 403) }
   if (p === '/api/login' && m === 'POST') return login(req, env);
   if (p === '/api/logout' && m === 'POST') return J({ ok: 1 }, 200, { 'set-cookie': cookie('', 0) });
@@ -336,8 +356,12 @@ async function route(req, env, u) {
   if (p === '/api/track' && m === 'GET') { if (!(await hit(env, 't:' + (await sha(req.headers.get('cf-connecting-ip') || '')), 20, 9e5))) return J({ msg: 'Terlalu banyak percobaan. Coba lagi dalam beberapa menit.' }, 429); return track(u, env) }
   x = p.match(/^\/api\/orders\/(PNZ-[0-9A-F]{6})(\/proof)?$/);
   if (x && !x[2] && m === 'GET') {
-    await sweep(env); const o = await q(env, 'SELECT * FROM orders WHERE id=? AND tok=?', x[1], u.searchParams.get('tok') || '-').first();
-    return o ? J(pub(o)) : J({ msg: 'Pesanan tidak ditemukan' }, 404);
+    const tok = u.searchParams.get('tok') || '-', find = () => q(env, 'SELECT o.*,c.tx,c.qr FROM orders o LEFT JOIN csk c ON c.oid=o.id WHERE o.id=? AND o.tok=?', x[1], tok).first();
+    let o = await find();
+    // Cadangan bila webhook tidak sampai: tanya status ke casaku sebelum pesanan dikedaluwarsakan
+    if (o?.tx && o.pay === 'Belum dibayar' && env.CASAKU_LICENSE_KEY) { try { if ((await casaku(env, '/api/generate/check-status', { transactionId: o.tx }))?.status === 'paid') await markPaid(env, o.id) } catch (e) { console.error('casaku', e) } }
+    await sweep(env); o = await find();
+    return o ? J({ ...pub(o), qr: o.qr || undefined }) : J({ msg: 'Pesanan tidak ditemukan' }, 404);
   }
   if (x && x[2] && m === 'POST') {
     const b = await req.json().catch(() => ({})), img = String(b.img || ''); await sweep(env);
@@ -345,8 +369,7 @@ async function route(req, env, u) {
     if (!o) return J({ msg: 'Pesanan tidak ditemukan' }, 404);
     if (o.pay !== 'Belum dibayar' || o.dead || o.exp < NOW()) return J({ msg: 'Pesanan sudah tidak bisa dibayar' }, 409);
     if (!/^data:image\/(png|jpe?g|webp);base64,/.test(img) || img.length > 1.5e6) return J({ msg: 'Bukti harus gambar (maks ~1 MB setelah dikecilkan)' }, 400);
-    await q(env, "UPDATE orders SET proof=?,proof_img=?,pay='Menunggu verifikasi',up=? WHERE id=?", String(b.name || 'bukti').slice(0, 100), img, NOW(), o.id).run();
-    await notify(env, `Bukti bayar masuk ${o.id}\n${o.n} - ${o.pk}\nTotal ${rupiah(o.total)}\nSegera verifikasi.`); return J({ ok: 1 });
+    await q(env, "UPDATE orders SET proof=?,proof_img=?,pay='Menunggu verifikasi',up=? WHERE id=?", String(b.name || 'bukti').slice(0, 100), img, NOW(), o.id).run(); return J({ ok: 1 });
   }
   if (p.startsWith('/api/admin/')) { const me = await whoami(req, env); if (!me) return J({ msg: 'Belum login' }, 401); return admin(req, env, u, p, me) }
   return J({ msg: 'Tidak ditemukan' }, 404);
