@@ -1,0 +1,1 @@
+(function(){var f=function(){document.documentElement.classList.add("sudah")};setTimeout(f,2800);addEventListener("hashchange",f);addEventListener("click",function(e){if(e.target.closest&&e.target.closest("a[href^='#']"))f()},true)})()
