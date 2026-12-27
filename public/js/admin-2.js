@@ -123,7 +123,7 @@ function openPal(){$('#pal').classList.add('on');$('#ov').classList.add('on');co
 function closePal(){if(!$('#pal').classList.contains('on'))return;$('#pal').classList.remove('on');if(!$('#drawer').classList.contains('on'))$('#ov').classList.remove('on')}
 function renderPal(){const q=$('#pq').value.toLowerCase().trim();
  const nav=NAV.flatMap(g=>g.items).map(i=>({t:'Buka '+i.t,ic:i.ic,k:'Menu',fn:()=>location.hash='#/'+i.id}));
- const acts=[{t:'Tambah akun game',ic:'plus',k:'Aksi',fn:()=>{location.hash='#/akun';setTimeout(()=>ACT.new_accounts&&ACT.new_accounts(),50)}},{t:'Buka situs di tab baru',ic:'ext',k:'Aksi',fn:()=>window.open('preview.html','_blank')},{t:'Ganti tema terang atau gelap',ic:'sun',k:'Aksi',fn:()=>ACT.theme()},{t:'Unduh cadangan data',ic:'dl',k:'Aksi',fn:()=>ACT.backup()}];
+ const acts=[{t:'Tambah akun game',ic:'plus',k:'Aksi',fn:()=>{location.hash='#/akun';setTimeout(()=>ACT.new_accounts&&ACT.new_accounts(),50)}},{t:'Buka situs di tab baru',ic:'ext',k:'Aksi',fn:()=>window.open('index.html','_blank')},{t:'Ganti tema terang atau gelap',ic:'sun',k:'Aksi',fn:()=>ACT.theme()},{t:'Unduh cadangan data',ic:'dl',k:'Aksi',fn:()=>ACT.backup()}];
  const rec=[...DB.accounts.map(a=>({t:a.t,ic:'game',k:'Akun · '+a.g,fn:()=>{const S=stFor('accounts');S.q=a.t;S.f='Semua';S.page=1;location.hash='#/akun';draw()}})),...DB.contacts.map(c=>({t:c.n,ic:'users',k:'Kontak',fn:()=>{const S=stFor('contacts');S.q=c.n;S.f='Semua';S.page=1;ST.kt='contacts';location.hash='#/kontak';draw()}})),...allOrders().map(o=>({t:o.id+' · '+o.cust,ic:'bag',k:'Pesanan',fn:()=>{location.hash='#/pesanan';setTimeout(()=>ACT.order&&ACT.order({dataset:{id:o.id}}),60)}}))];
  palItems=[...nav,...acts,...rec].filter(i=>!q||(i.t+' '+i.k).toLowerCase().includes(q)).slice(0,40);palI=0;
  $('#pl').innerHTML=palItems.map((i,n)=>`<li data-n="${n}" class="${n==0?'on':''}">${sv(i.ic)}<span>${esc(i.t)}</span><small>${esc(i.k)}</small></li>`).join('')||'<li>Tidak ada hasil</li>'}
@@ -134,7 +134,7 @@ document.addEventListener('click',e=>{const l=e.target.closest('#pl li[data-n]')
 const NAV=[
  {g:'',items:[{id:'dashboard',t:'Dashboard',ic:'dash'}]},
  {g:'Katalog',items:[{id:'akun',t:'Akun game',ic:'game'},{id:'master',t:'Game dan kategori',ic:'tag'}]},
- {g:'Layanan',items:[{id:'kontak',t:'Joki Kontak',ic:'users'},{id:'paket',t:'Paket dan harga',ic:'gift'},{id:'pesanan',t:'Pesanan',ic:'bag'},{id:'undian',t:'Undian',ic:'gift'},{id:'antrean',t:'Antrean joki',ic:'log'},{id:'laporan',t:'Laporan penjualan',ic:'file'},{id:'catatan',t:'Catatan admin',ic:'msg'},{id:'pelanggan',t:'Pelanggan',ic:'users'},{id:'gratis',t:'Produk gratis',ic:'gift'},{id:'promo',t:'Kode promo',ic:'tag'}]},
+ {g:'Layanan',items:[{id:'kontak',t:'Joki Kontak',ic:'users'},{id:'paket',t:'Paket dan harga',ic:'gift'},{id:'pesanan',t:'Pesanan',ic:'bag'},{id:'komplain',t:'Komplain',ic:'msg'},{id:'habis',t:'Paket habis',ic:'log'},{id:'statistik',t:'Statistik pengunjung',ic:'file'},{id:'cektoko',t:'Cek toko',ic:'check'},{id:'undian',t:'Undian',ic:'gift'},{id:'antrean',t:'Antrean joki',ic:'log'},{id:'laporan',t:'Laporan penjualan',ic:'file'},{id:'catatan',t:'Catatan admin',ic:'msg'},{id:'pelanggan',t:'Pelanggan',ic:'users'},{id:'gratis',t:'Produk gratis',ic:'gift'},{id:'promo',t:'Kode promo',ic:'tag'}]},
  {g:'Konten situs',items:[{id:'beranda',t:'Beranda dan banner',ic:'image'},{id:'halaman',t:'Halaman dan FAQ',ic:'file'}]},
  {g:'Alat bantu',items:[{id:'templat',t:'Template WhatsApp',ic:'msg'}]},
  {g:'Situs',items:[{id:'tampilan',t:'Tampilan dan warna',ic:'palette'},{id:'pengaturan',t:'Pengaturan',ic:'cog'},{id:'pratinjau',t:'Pratinjau situs',ic:'eye'}]},
@@ -390,7 +390,7 @@ V.tampilan={t:'Tampilan dan warna',sub:'Warna, font, dan bentuk situs dengan pra
  <div class="card"><div class="hd"><h3>Warna</h3></div><div class="grid" style="gap:10px">${THC.map(c=>`<div class="swatch"><input type="color" value="${T[c[0]]}" data-th="${c[0]}" aria-label="${c[1]}"><b>${c[1]}${c[2]?`<span class="dim sm" style="display:block;font-weight:400">${c[2]}</span>`:''}</b><code>${T[c[0]]}</code></div>`).join('')}</div></div>
  <div class="card"><div class="hd"><h3>Bentuk dan huruf</h3></div><div class="grid" style="gap:16px"><div class="fld"><label class="f" for="rad">Kelengkungan sudut: <b id="radv">${T.radius}px</b></label><input id="rad" type="range" min="0" max="28" value="${T.radius}" data-th="radius"></div><div class="fld"><label class="f" for="fnt">Font situs</label><select id="fnt" data-th="font">${FONTS.map(f=>`<option ${T.font==f?'selected':''}>${f}</option>`).join('')}</select></div><label class="tgl"><input type="checkbox" data-th="hideHelp" ${T.hideHelp?'checked':''}><i></i><span>Sembunyikan tombol bantuan mengambang</span></label></div></div>
  <div class="row"><button class="btn g" data-act="resettheme">Kembalikan tema awal</button></div></div>
- <div class="card" style="position:sticky;top:0;padding:14px"><div class="row" style="justify-content:space-between;margin-bottom:10px"><b>Pratinjau langsung</b><div class="seg"><button class="on" data-act="tpg" data-h="">Beranda</button><button data-act="tpg" data-h="produk">Produk</button><button data-act="tpg" data-h="joki">Joki</button></div></div><div class="dev mob" style="padding:14px"><div class="fr" style="width:340px;height:640px"><iframe id="ifr_t" src="preview.html" title="Pratinjau situs"></iframe></div></div></div></div>`},
+ <div class="card" style="position:sticky;top:0;padding:14px"><div class="row" style="justify-content:space-between;margin-bottom:10px"><b>Pratinjau langsung</b><div class="seg"><button class="on" data-act="tpg" data-h="">Beranda</button><button data-act="tpg" data-h="produk">Produk</button><button data-act="tpg" data-h="joki">Joki</button></div></div><div class="dev mob" style="padding:14px"><div class="fr" style="width:340px;height:640px"><iframe id="ifr_t" src="index.html" title="Pratinjau situs"></iframe></div></div></div></div>`},
  after(){const f=$('#ifr_t');if(f){frames.add(f);f.onload=()=>push()}}};
 ACT.tpg=a=>{$$('.seg button',a.parentNode).forEach(b=>b.classList.toggle('on',b==a));try{$('#ifr_t').contentWindow.postMessage({type:'pnz-nav',hash:a.dataset.h},'*')}catch(e){}};
 let thT=0;function setTh(k,v){DB.theme[k]=v;if(k!='preset')DB.theme.preset='custom';clearTimeout(thT);thT=setTimeout(()=>{log('Tema diubah',k);save();$$('.preset').forEach(p=>p.classList.remove('on'))},120);push()}
@@ -412,13 +412,13 @@ ACT.setreset=()=>{draw();toast('Perubahan dibatalkan')};
 /* ===================== PRATINJAU ===================== */
 const DEV={desk:[1100,'desk','Desktop'],tab:[768,'tab','Tablet'],mob:[390,'mob','Ponsel']};
 V.pratinjau={t:'Pratinjau situs',sub:'Lihat situs dengan data terbaru dari admin',render(){const P=ST.pv??={dev:'desk',hash:''},pages=[['','Beranda'],['produk','Produk'],['joki','Joki Kontak'],['cek','Cek Pesanan'],['cara','Cara Pesan'],['informasi','Informasi']];
- return head('Pratinjau situs','Ini situs sungguhan yang membaca data dari admin. Ubah sesuatu, lalu lihat hasilnya di sini.',`<button class="btn g" data-act="pvreload">${sv('ref')}Muat ulang</button><a class="btn" href="preview.html" target="_blank" rel="noopener">${sv('ext')}Buka di tab baru</a>`)+
+ return head('Pratinjau situs','Ini situs sungguhan yang membaca data dari admin. Ubah sesuatu, lalu lihat hasilnya di sini.',`<button class="btn g" data-act="pvreload">${sv('ref')}Muat ulang</button><a class="btn" href="index.html" target="_blank" rel="noopener">${sv('ext')}Buka di tab baru</a>`)+
  `<div class="row" style="justify-content:space-between"><div class="chips">${pages.map(p=>`<button class="chip ${P.hash==p[0]?'on':''}" data-act="pvpage" data-h="${p[0]}">${p[1]}</button>`).join('')}</div><div class="seg">${Object.entries(DEV).map(([k,d])=>`<button class="${P.dev==k?'on':''}" data-act="pvdev" data-v="${k}" aria-label="${d[2]}" title="${d[2]}">${sv(d[1])}</button>`).join('')}</div></div>
- <div class="dev ${P.dev=='mob'?'mob':''}" id="devbox"><div class="fr" id="pvfr" style="width:${DEV[P.dev][0]}px;height:min(78vh,860px)"><iframe id="ifr_p" src="preview.html" title="Pratinjau situs"></iframe></div></div>`},
+ <div class="dev ${P.dev=='mob'?'mob':''}" id="devbox"><div class="fr" id="pvfr" style="width:${DEV[P.dev][0]}px;height:min(78vh,860px)"><iframe id="ifr_p" src="index.html" title="Pratinjau situs"></iframe></div></div>`},
  after(){const f=$('#ifr_p');frames.add(f);f.onload=()=>{push();if(ST.pv.hash)setTimeout(()=>f.contentWindow.postMessage({type:'pnz-nav',hash:ST.pv.hash},'*'),60)}}};
 Object.assign(ACT,{pvdev:a=>{ST.pv.dev=a.dataset.v;$('#pvfr').style.width=DEV[a.dataset.v][0]+'px';$('#devbox').classList.toggle('mob',a.dataset.v=='mob');$$('.seg button').forEach(b=>b.classList.toggle('on',b==a))},
  pvpage:a=>{ST.pv.hash=a.dataset.h;$$('.chips .chip').forEach(b=>b.classList.toggle('on',b==a));$('#ifr_p').contentWindow.postMessage({type:'pnz-nav',hash:a.dataset.h},'*')},
- pvreload:()=>{$('#ifr_p').src='preview.html'}});
+ pvreload:()=>{$('#ifr_p').src='index.html'}});
 addEventListener('message',e=>{if(e.data&&e.data.type=='pnz-ready')push()});
 /* ===================== ADMIN, LOG, CADANGAN ===================== */
 const ROLES=['Super Admin','Admin','Staf'];
@@ -553,6 +553,39 @@ V.catatan={t:'Catatan admin',sub:'Tugas dan pengingat tim',render(){const L=DB.n
 ACT.nadd=()=>{const t=$('#q_note').value.trim();if(!t)return;(DB.notes??=[]).unshift({id:Date.now(),t});$('#q_note').value='';save();draw()};
 ACT.ntog=a=>{const n=DB.notes.find(x=>x.id==a.dataset.id);n.done=!n.done;save();draw()};
 ACT.ndel=a=>{DB.notes=DB.notes.filter(x=>x.id!=a.dataset.id);save();draw()};
+/* Cek toko: hal yang membuat web terlihat belum siap */
+V.cektoko={t:'Cek toko',sub:'Kelengkapan website',render(){const s=DB.settings||{},f=DB.freebies||[];
+const L=[['Paket joki aktif dan berharga',(DB.packages||[]).some(p=>p.on!==false&&+p.p>0),'paket'],
+['Nomor WA admin terisi',String(s.waMain||'').length>9,'pengaturan'],
+['Link saluran lengkap',/channel\/.{5,}/.test(s.channel||''),'pengaturan'],
+['Slogan terisi',!!s.tagline,'pengaturan'],
+['Banner beranda aktif',(DB.banners||[]).some(b=>b.on!==false),'banner'],
+['Semua akun dijual punya foto',(DB.accounts||[]).every(a=>a.img),'akun'],
+['Mode pemeliharaan mati',!s.maintenance,'pengaturan'],
+['Order tidak ditutup',!s.orderClosed,'pengaturan']];
+return head('Cek toko',L.filter(x=>x[1]).length+' dari '+L.length+' sudah beres.')+`<div class="card flat">${L.map(([t,ok])=>`<div style="display:flex;gap:10px;padding:12px;border-top:1px solid var(--line,#ddd)"><span style="flex:1">${t}</span><b style="color:${ok?'#16a34a':'#d33'}">${ok?'Beres':'Perlu diisi'}</b></div>`).join('')}</div>`}};
+/* Komplain pelanggan */
+const baris='display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px;border-top:1px solid var(--line,#ddd)';
+const chatWA=(w,t)=>`<a class="btn g" target="_blank" rel="noopener" href="https://wa.me/${String(w).replace(/\D/g,'').replace(/^0/,'62')}?text=${encodeURIComponent(t)}">Chat</a>`;
+let KMP=null;
+const muatKomplain=()=>fetch('/api/admin/komplain').then(r=>r.json()).then(j=>{KMP=Array.isArray(j)?j:[];draw()}).catch(()=>toast('Gagal memuat komplain'));
+V.komplain={t:'Komplain',sub:'Komplain dan garansi pelanggan',render(){if(!KMP){muatKomplain();return head('Komplain','Memuat...')}
+return head('Komplain',KMP.filter(x=>!x.done).length+' belum selesai.',`<button class="btn g" data-act="kmuat">Muat ulang</button>`)+`<div class="card flat">${KMP.map(x=>`<div style="${baris};${x.done?'opacity:.5':''}"><div style="flex:1;min-width:180px"><b>${esc(x.n)}</b><div class="dim">${esc(x.oid)} · ${esc(x.pk)} · ${new Date(x.at).toLocaleDateString('id-ID')}</div><div>${esc(x.msg)}</div></div>${chatWA(x.w,'Halo '+x.n+', soal komplain pesanan '+x.oid+': ')}${x.done?'':`<button class="btn" data-act="kdone" data-id="${esc(x.id)}">Selesai</button>`}</div>`).join('')||'<p class="dim" style="padding:12px">Belum ada komplain.</p>'}</div>`}};
+ACT.kmuat=()=>muatKomplain();
+ACT.kdone=b=>fetch('/api/admin/komplain',{method:'POST',headers:{'content-type':'application/json','x-pnz':'1'},body:JSON.stringify({id:b.dataset.id})}).then(muatKomplain);
+/* Pengingat paket habis: dari 3 hari lalu sampai 1 hari lagi */
+V.habis={t:'Paket habis',sub:'Tawarkan perpanjangan',render(){const now=Date.now(),L=allOrders().filter(o=>o.pay=='Lunas'&&o.st>=0&&+o.amount>0&&o.w&&dueOf(o)&&dueOf(o)-now<864e5&&now-dueOf(o)<3*864e5).sort((a,b)=>dueOf(a)-dueOf(b));
+return head('Paket habis',L.length+' pelanggan bisa ditawari perpanjang. Dihitung dari tanggal pesan.')+`<div class="card flat">${L.map(o=>`<div style="${baris}"><div style="flex:1;min-width:180px"><b>${esc(o.cust)}</b><div class="dim">${esc(o.item)} · ${dueOf(o)<now?'sudah habis':'habis '+new Date(dueOf(o)).toLocaleDateString('id-ID')}</div></div>${chatWA(o.w,'Halo '+o.cust+', paket '+o.item+' kamu '+(dueOf(o)<now?'sudah':'segera')+' habis. Mau diperpanjang?')}</div>`).join('')||'<p class="dim" style="padding:12px">Belum ada yang hampir habis.</p>'}</div>`}};
+/* Statistik pengunjung */
+let STA=null;
+const muatStat=()=>fetch('/api/admin/stats').then(r=>r.json()).then(j=>{STA=Array.isArray(j)?j:[];draw()}).catch(()=>toast('Gagal memuat statistik'));
+const namaHal=p=>{const m=p.match(/^(pesan|klaim|akun)-(.+)$/);if(!m)return{home:'Beranda',produk:'Katalog produk',joki:'Joki Kontak',cek:'Cek Pesanan',informasi:'Informasi'}[p]||p;
+const L=m[1]=='pesan'?DB.packages:m[1]=='klaim'?DB.freebies:DB.accounts,x=(L||[]).find(i=>String(i.id)==m[2]);return(m[1]=='pesan'?'Paket: ':m[1]=='klaim'?'Gratis: ':'Akun: ')+(x?x.t:m[2])};
+V.statistik={t:'Statistik pengunjung',sub:'30 hari terakhir',render(){if(!STA){muatStat();return head('Statistik pengunjung','Memuat...')}
+const hari={},hal={};for(const x of STA)if(x.page=='kunjungan')hari[x.day]=x.n;else hal[x.page]=(hal[x.page]||0)+x.n;
+const tbl=(t,L)=>`<div class="card flat" style="margin-top:12px"><h3 style="padding:12px">${t}</h3>${L.map(([k,v])=>`<div style="display:flex;gap:10px;padding:12px;border-top:1px solid var(--line,#ddd)"><span style="flex:1">${esc(k)}</span><b>${v}</b></div>`).join('')||'<p class="dim" style="padding:12px">Belum ada data.</p>'}</div>`;
+return head('Statistik pengunjung','Dihitung sejak fitur ini dipasang.',`<button class="btn g" data-act="smuat">Muat ulang</button>`)+tbl('Kunjungan per hari',Object.entries(hari).sort().reverse().slice(0,14))+tbl('Paling sering dibuka',Object.entries(hal).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([p,n])=>[namaHal(p),n]))}};
+ACT.smuat=()=>muatStat();
 async function boot(){DB=seedDB();try{const t=localStorage.getItem('pnz_adm_theme');if(t)document.documentElement.dataset.theme=t}catch(e){}
  $('#llogo').src=A_LOGO;
  try{const r=await fetch('/api/admin/db',{headers:{'x-pnz':'1'}});if(!r.ok)return;const j=await r.json();
