@@ -18,6 +18,8 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS blocked(w TEXT PRIMARY KEY,n INTEGER,until INTEGER)',
   'CREATE TABLE IF NOT EXISTS tries(k TEXT PRIMARY KEY,n INTEGER,until INTEGER)',
   'CREATE TABLE IF NOT EXISTS csk(oid TEXT PRIMARY KEY,tx TEXT,qr TEXT)',
+  'CREATE TABLE IF NOT EXISTS komplain(id TEXT PRIMARY KEY,oid TEXT,msg TEXT,at INTEGER,done INTEGER DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS visits(day TEXT,page TEXT,n INTEGER,PRIMARY KEY(day,page))',
   'CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY,w TEXT,reason TEXT,cat TEXT,at INTEGER,iph TEXT)'];
 const DEF_PK = [1, 2, 3, 4, 5, 6, 7].map(n => ({ id: 'j' + n, t: 'Joki ' + n + ' Hari', days: n, p: n * 5000 })).concat([{ id: 'jb', t: 'Joki Bulanan', days: 30, p: 80000 }]);
 const DEF_AD = [{ id: 'd1', p: 5000 }, { id: 'fc', p: 3000 }];
@@ -79,6 +81,16 @@ let ready; const init = env => (ready ??= (async () => {
       await q(env, "UPDATE kv SET v=? WHERE k='db'", JSON.stringify(d)).run();
     }
     await q(env, "INSERT OR IGNORE INTO kv(k,v) VALUES('mig_terang1','1')").run();
+  }
+  // Sekali jalan: pasang banner baru (banner pertama). Setelahnya tetap bisa diganti dari admin.
+  if (!(await q(env, "SELECT 1 x FROM kv WHERE k='mig_banner2'").first())) {
+    const d = await getDB(env);
+    if (d) {
+      const b = (d.banners ||= []);
+      if (b[0]) Object.assign(b[0], { img: '/banner-pionz.jpg', on: true }); else b.push({ id: 1, t: 'Selamat datang di Pionz Store', img: '/banner-pionz.jpg', link: 'https://jbpionzstore.web.id/', on: true });
+      await q(env, "UPDATE kv SET v=? WHERE k='db'", JSON.stringify(d)).run();
+      await q(env, "INSERT OR IGNORE INTO kv(k,v) VALUES('mig_banner2','1')").run();
+    }
   }
 })().catch(e => { ready = null; throw e }));
 const q = (env, s, ...a) => env.DB.prepare(s).bind(...a);
@@ -248,6 +260,26 @@ async function draw(req, env) {
   return J({ n: win.n, w: win.w, id: win.id, count });
 }
 
+// Komplain: hanya pemilik pesanan (token), pesanan lunas, sampai 7 hari setelah selesai
+async function komplain(req, env, id) {
+  const b = await req.json().catch(() => ({})), msg = String(b.msg || '').trim().slice(0, 500);
+  const o = await q(env, 'SELECT id,pay,st,dead,up FROM orders WHERE id=? AND tok=?', id, String(b.tok || '-')).first();
+  if (!o || o.pay !== 'Lunas' || o.dead) return J({ msg: 'Pesanan tidak bisa dikomplain.' }, 400);
+  if (o.st >= 3 && NOW() - o.up > 7 * 864e5) return J({ msg: 'Masa garansi 7 hari sudah lewat.' }, 400);
+  if (msg.length < 10) return J({ msg: 'Jelaskan masalahnya, minimal 10 huruf.' }, 400);
+  if ((await q(env, 'SELECT COUNT(*) c FROM komplain WHERE oid=? AND done=0', id).first()).c >= 2) return J({ msg: 'Komplainmu masih diproses admin.' }, 429);
+  await q(env, 'INSERT INTO komplain(id,oid,msg,at) VALUES(?,?,?,?)', crypto.randomUUID(), id, msg, NOW()).run();
+  return J({ ok: 1 });
+}
+
+// Statistik: hanya jumlah per hari per halaman, tanpa data pengunjung
+const wib = t => new Date(t + 7 * 36e5).toISOString().slice(0, 10);
+async function catatKunjungan(req, env) {
+  const page = String((await req.json().catch(() => ({}))).page || '');
+  if (/^(home|produk|joki|cek|informasi|kunjungan|(pesan|klaim|akun)-[\w-]{1,20})$/.test(page)) await q(env, 'INSERT INTO visits(day,page,n) VALUES(?,?,1) ON CONFLICT(day,page) DO UPDATE SET n=n+1', wib(NOW()), page).run();
+  return J({ ok: 1 });
+}
+
 async function newOrder(req, env) {
   const b = await req.json().catch(() => ({})), n = String(b.n || '').trim().slice(0, 80), t = String(b.t || '').trim().slice(0, 600), w = String(b.w || '').replace(/\D/g, '');
   if (b.hp || !n || !t || !/^628\d{7,12}$/.test(w)) return J({ msg: 'Data pesanan tidak valid' }, 400);
@@ -319,6 +351,9 @@ async function admin(req, env, u, p, me) {
     return J({ ok: 1 });
   }
   if (p === '/api/admin/kipay-test' && m === 'GET') return casakuTest(env);
+  if (p === '/api/admin/komplain' && m === 'GET') return J((await q(env, 'SELECT k.id,k.oid,k.msg,k.at,k.done,o.n,o.w,o.pk FROM komplain k JOIN orders o ON o.id=k.oid ORDER BY k.done,k.at DESC LIMIT 100').all()).results);
+  if (p === '/api/admin/komplain' && m === 'POST') { const b = await req.json().catch(() => ({})); await q(env, 'UPDATE komplain SET done=1 WHERE id=?', String(b.id || '')).run(); return J({ ok: 1 }) }
+  if (p === '/api/admin/stats') return J((await q(env, 'SELECT day,page,n FROM visits WHERE day>=? ORDER BY day', wib(NOW() - 29 * 864e5)).all()).results);
   if (p === '/api/admin/draw' && m === 'POST') return draw(req, env);
   if (p === '/api/admin/usage' && m === 'GET') {
     const free = {}, promo = {};
@@ -379,6 +414,8 @@ async function route(req, env, u) {
     return new Response(a, { headers: { 'content-type': h.slice(5).split(';')[0], 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" } });
   }
   if (p === '/api/orders' && m === 'POST') return newOrder(req, env);
+  if (p === '/api/hit' && m === 'POST') return catatKunjungan(req, env);
+  const km = p.match(/^\/api\/orders\/([\w-]+)\/komplain$/); if (km && m === 'POST') return komplain(req, env, km[1]);
   if (p === '/api/free' && m === 'POST') return claimFree(req, env);
   if (p === '/api/promo' && m === 'GET') { if (!(await hit(env, 'p:' + (await sha(req.headers.get('cf-connecting-ip') || '')), 30, 9e5))) return J({ msg: 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.' }, 429); return promoCheck(u, env) }
   if (p === '/api/track' && m === 'GET') { if (!(await hit(env, 't:' + (await sha(req.headers.get('cf-connecting-ip') || '')), 20, 9e5))) return J({ msg: 'Terlalu banyak percobaan. Coba lagi dalam beberapa menit.' }, 429); return track(u, env) }
