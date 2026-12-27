@@ -1,0 +1,15 @@
+.cta2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.cta2 a{display:flex;justify-content:center;align-items:center;text-align:center}
+#harga{margin:18px 0}
+#harga .daftar{background:#fff;border:1px solid var(--line,#d3e4f7);border-radius:16px;overflow:hidden}
+#harga a{display:flex;justify-content:space-between;gap:12px;padding:14px 16px;border-top:1px solid var(--line,#d3e4f7)}
+#harga a:first-child{border-top:0}
+#harga b{color:var(--blue,#2563eb)}
+.jp{display:flex;flex-direction:column;height:100%}
+.jp>.btn,.jp>a:last-child,.jp>button:last-child{margin-top:auto}
+.pgrid,.rail{gap:14px}
+.pgrid img,.rail img{aspect-ratio:4/3;object-fit:cover;width:100%}
+.sukses{text-align:center;background:#fff;border:2px solid #16a34a;border-radius:16px;padding:22px;margin-bottom:14px}
+.sukses i{display:inline-flex;width:56px;height:56px;border-radius:50%;background:#16a34a;color:#fff;align-items:center;justify-content:center;font:700 30px/1 sans-serif;font-style:normal}
+#v-home .qc{display:none}
+#harga a{text-decoration:none;color:inherit}
