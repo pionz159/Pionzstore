@@ -82,6 +82,15 @@ let ready; const init = env => (ready ??= (async () => {
     }
     await q(env, "INSERT OR IGNORE INTO kv(k,v) VALUES('mig_terang1','1')").run();
   }
+  // Sekali jalan: pakai QRIS Wekios. Setelahnya tetap bisa diganti dari admin.
+  if (!(await q(env, "SELECT 1 x FROM kv WHERE k='mig_qris2'").first())) {
+    const d = await getDB(env);
+    if (d) {
+      (d.media ||= {}).qris = '/qris-wekios.png';
+      await q(env, "UPDATE kv SET v=? WHERE k='db'", JSON.stringify(d)).run();
+      await q(env, "INSERT OR IGNORE INTO kv(k,v) VALUES('mig_qris2','1')").run();
+    }
+  }
   // Sekali jalan: pasang banner baru (banner pertama). Setelahnya tetap bisa diganti dari admin.
   if (!(await q(env, "SELECT 1 x FROM kv WHERE k='mig_banner2'").first())) {
     const d = await getDB(env);
