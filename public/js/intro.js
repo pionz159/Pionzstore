@@ -1,7 +1,6 @@
-/* Animasi masuk: sekali per kunjungan, ketuk untuk melewati */
+/* Animasi masuk: setiap halaman dimuat, ketuk untuk melewati */
 (function(){
 if(parent!==window)return;
-try{if(sessionStorage.pnzIntro)return;sessionStorage.pnzIntro=1}catch(e){}
 document.head.insertAdjacentHTML('beforeend',`<style>
 #intro{position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;transition:transform .55s cubic-bezier(.7,0,.2,1)}
 #intro.pergi{transform:translateY(-100%)}
