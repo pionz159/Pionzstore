@@ -5,8 +5,6 @@
 #harga a{display:flex;justify-content:space-between;gap:12px;padding:14px 16px;border-top:1px solid var(--line,#d3e4f7)}
 #harga a:first-child{border-top:0}
 #harga b{color:var(--blue,#2563eb)}
-.jp{display:flex;flex-direction:column;height:100%}
-.jp>.btn,.jp>a:last-child,.jp>button:last-child{margin-top:auto}
 .pgrid,.rail{gap:14px}
 .pgrid img,.rail img{aspect-ratio:4/3;object-fit:cover;width:100%}
 .sukses{text-align:center;background:#fff;border:2px solid #16a34a;border-radius:16px;padding:22px;margin-bottom:14px}

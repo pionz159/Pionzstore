@@ -1,0 +1,24 @@
+/* Gaya banner: biru tua, garis miring, warna datar */
+html body .top{background:#0b2350!important;border:0;border-bottom:4px solid #0b6fe0;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+.top header{position:relative;overflow:hidden}
+.top header::after{content:"";position:absolute;right:64px;top:0;bottom:0;width:46px;transform:skewX(-24deg);border-left:14px solid #0b6fe0;border-right:6px solid #0b6fe0;opacity:.55;pointer-events:none}
+.top .brand,.top .hr,#nv{position:relative;z-index:1}
+html body #nv a{color:#cfe0ff!important;border-radius:8px}
+html body #nv a.on,html body #nv a:hover{background:#0b6fe0!important;color:#fff!important}
+#nv a.on::after{display:none}
+.top .ib{background:#0b6fe0;border-color:#0b6fe0;color:#fff}
+html body #bn{background:#0b2350;border-top:4px solid #0b6fe0}
+html body #bn a{color:#a9bfe6}
+html body #bn a.on{color:#fff;background:#0b6fe0;border-radius:12px}
+html body .hd2 h2{display:inline-block;background:#0b2350;color:#fff;padding:8px 28px 8px 14px;font-size:18px;clip-path:polygon(0 0,100% 0,calc(100% - 16px) 100%,0 100%)}
+.hd2 h2::before{display:none}
+.garis{height:10px;margin:26px 0;background:repeating-linear-gradient(115deg,#0b6fe0 0 14px,transparent 14px 26px);opacity:.35}
+html body footer{border-top:8px solid #0b2350;box-shadow:inset 0 4px 0 #0b6fe0}
+.maskot{display:flex;gap:14px;align-items:center;background:#0b2350;color:#fff;border-radius:16px;padding:12px;margin:0 0 16px}
+.maskot img{width:92px;height:92px;border-radius:12px;flex:none}
+.maskot b{display:block;font-size:18px}
+.muncul{opacity:0;transform:translateY(22px)}
+.muncul.tampil{opacity:1;transform:none;transition:opacity .5s ease,transform .5s cubic-bezier(.2,1.3,.4,1)}
+.btn:active,.jp:active{transform:scale(.97)}
+@media(prefers-reduced-motion:reduce){.muncul{opacity:1;transform:none}}
+html body .top .ib{background:#0b6fe0!important;border-color:#0b6fe0!important;color:#fff!important}
